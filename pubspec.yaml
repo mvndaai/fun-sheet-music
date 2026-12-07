@@ -71,6 +71,9 @@ dev_dependencies:
   yaml: ^3.1.2
   image: ^4.3.0
 
+dependency_overrides:
+  image: 4.10.2
+
 names_launcher:
   name: "Fun Sheet Music"
 
