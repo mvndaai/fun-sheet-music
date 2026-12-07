@@ -34,7 +34,49 @@ class StaffRowData {
   });
 }
 
+typedef StaffTextStyleBuilder = TextStyle Function({
+  required double fontSize,
+  required Color color,
+  required FontWeight fontWeight,
+});
+
 class StaffPainter extends CustomPainter {
+  static TextStyle _defaultMusicTextStyle({
+    required double fontSize,
+    required Color color,
+    required FontWeight fontWeight,
+  }) =>
+      GoogleFonts.notoMusic(
+        fontSize: fontSize,
+        color: color,
+        fontWeight: fontWeight,
+      );
+
+  static TextStyle _defaultLabelTextStyle({
+    required double fontSize,
+    required Color color,
+    required FontWeight fontWeight,
+  }) =>
+      GoogleFonts.notoSans(
+        fontSize: fontSize,
+        color: color,
+        fontWeight: fontWeight,
+      );
+
+  /// Default text style builder for musical symbols (e.g. clef).
+  /// Can be overridden in tests to avoid runtime Google Fonts loading.
+  static StaffTextStyleBuilder defaultMusicTextStyle = _defaultMusicTextStyle;
+
+  /// Default text style builder for staff text (e.g. time signature, measure numbers, accidentals, rests).
+  /// Can be overridden in tests to avoid runtime Google Fonts loading.
+  static StaffTextStyleBuilder defaultLabelTextStyle = _defaultLabelTextStyle;
+
+  /// Restores [defaultMusicTextStyle] and [defaultLabelTextStyle] to production defaults.
+  static void resetTextStyles() {
+    defaultMusicTextStyle = _defaultMusicTextStyle;
+    defaultLabelTextStyle = _defaultLabelTextStyle;
+  }
+
   final StaffRowData row;
   final int activeNoteIndex;
   final int? ghostNoteIndex;
@@ -56,6 +98,8 @@ class StaffPainter extends CustomPainter {
 
   final bool extendLines;
   final bool invertPitch;
+  final StaffTextStyleBuilder? musicTextStyle;
+  final StaffTextStyleBuilder? labelTextStyle;
 
   StaffPainter({
     required this.row,
@@ -78,6 +122,8 @@ class StaffPainter extends CustomPainter {
     this.showHighlight = true,
     this.extendLines = false,
     this.invertPitch = false,
+    this.musicTextStyle,
+    this.labelTextStyle,
   });
 
   @override
@@ -100,7 +146,9 @@ class StaffPainter extends CustomPainter {
       old.showLyrics != showLyrics ||
       old.showHighlight != showHighlight ||
       old.extendLines != extendLines ||
-      old.invertPitch != invertPitch;
+      old.invertPitch != invertPitch ||
+      old.musicTextStyle != musicTextStyle ||
+      old.labelTextStyle != labelTextStyle;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -1075,7 +1123,14 @@ class StaffPainter extends CustomPainter {
   }
 
   void _drawMusicSymbol(Canvas canvas, String symbol, Offset topLeft, {double fontSize = 12, Color color = Colors.black, FontWeight fontWeight = FontWeight.normal}) {
-    final tp = TextPainter(text: TextSpan(text: symbol, style: GoogleFonts.notoMusic(fontSize: fontSize, color: color, fontWeight: fontWeight)), textDirection: TextDirection.ltr)..layout();
+    final styleBuilder = musicTextStyle ?? defaultMusicTextStyle;
+    final tp = TextPainter(
+      text: TextSpan(
+        text: symbol,
+        style: styleBuilder(fontSize: fontSize, color: color, fontWeight: fontWeight),
+      ),
+      textDirection: TextDirection.ltr,
+    )..layout();
     if (labelRotation != 0) {
       canvas.save();
       final center = Offset(topLeft.dx + tp.width / 2, topLeft.dy + tp.height / 2);
@@ -1091,15 +1146,16 @@ class StaffPainter extends CustomPainter {
   void _drawText(Canvas canvas, String text, Offset topLeft, {double fontSize = 12, Color color = Colors.black, FontWeight fontWeight = FontWeight.normal}) {
     // Avoid hardcoding 'serif' which can trigger font-not-found warnings.
     // Use Noto Sans to match the rest of the app's theme.
+    final styleBuilder = labelTextStyle ?? defaultLabelTextStyle;
     final tp = TextPainter(
       text: TextSpan(
-        text: text, 
-        style: GoogleFonts.notoSans(
-          fontSize: fontSize, 
-          color: color, 
+        text: text,
+        style: styleBuilder(
+          fontSize: fontSize,
+          color: color,
           fontWeight: fontWeight,
         ),
-      ), 
+      ),
       textDirection: TextDirection.ltr,
     )..layout();
     if (labelRotation != 0) {

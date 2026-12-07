@@ -75,9 +75,26 @@ class _RecordingCanvas implements Canvas {
   dynamic noSuchMethod(Invocation invocation) => null;
 }
 
+TextStyle _plainTestTextStyle({
+  required double fontSize,
+  required Color color,
+  required FontWeight fontWeight,
+}) =>
+    TextStyle(
+      fontSize: fontSize,
+      color: color,
+      fontWeight: fontWeight,
+    );
+
 void main() {
   setUpAll(() {
     GoogleFonts.config.allowRuntimeFetching = false;
+    StaffPainter.defaultMusicTextStyle = _plainTestTextStyle;
+    StaffPainter.defaultLabelTextStyle = _plainTestTextStyle;
+  });
+
+  tearDownAll(() {
+    StaffPainter.resetTextStyles();
   });
 
   group('posToY', () {
@@ -152,6 +169,8 @@ void main() {
         showLyrics: false,
         showHighlight: false,
         invertPitch: invertPitch,
+        musicTextStyle: _plainTestTextStyle,
+        labelTextStyle: _plainTestTextStyle,
       );
 
       final canvas = _RecordingCanvas();
