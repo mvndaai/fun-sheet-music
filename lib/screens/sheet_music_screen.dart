@@ -682,6 +682,7 @@ class _GameView extends StatelessWidget {
                                 labelRotation: math.pi / 2,
                                 showLyrics: false,
                                 extendLines: true,
+                                invertPitch: true,
                               ),
                             ),
                           ),

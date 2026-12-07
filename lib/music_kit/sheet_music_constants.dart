@@ -48,4 +48,9 @@ int staffPos(String step, int octave) =>
     octave * 7 + (kDiatonic[step] ?? 0) - 30; // 30 = diatonic value of E4
 
 /// Converts a staff position to the y-coordinate within a painter row.
-double posToY(int pos) => kTopMargin + kStaffH - pos * kLS / 2;
+///
+/// When [invert] is `true`, higher pitches map to larger y-coordinates so that
+/// rotating the staff 90° counter-clockwise (e.g. game mode) places low notes
+/// on the left and high notes on the right.
+double posToY(int pos, {bool invert = false}) =>
+    invert ? kTopMargin + pos * kLS / 2 : kTopMargin + kStaffH - pos * kLS / 2;

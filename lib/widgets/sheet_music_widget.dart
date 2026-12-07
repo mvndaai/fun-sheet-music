@@ -30,6 +30,7 @@ class SheetMusicWidget extends StatelessWidget {
   final bool? showHighlight;
 
   final bool extendLines;
+  final bool invertPitch;
 
   const SheetMusicWidget({
     super.key,
@@ -52,6 +53,7 @@ class SheetMusicWidget extends StatelessWidget {
     this.showLyrics,
     this.showHighlight,
     this.extendLines = false,
+    this.invertPitch = false,
   });
 
   @override
@@ -83,6 +85,7 @@ class SheetMusicWidget extends StatelessWidget {
       showLyrics: showLyrics ?? ip.showLyrics,
       showHighlight: effectiveShowHighlight,
       extendLines: extendLines,
+      invertPitch: invertPitch,
     );
   }
 }
