@@ -31,6 +31,7 @@ class SheetMusicRenderer extends StatefulWidget {
   final bool showHighlight;
 
   final bool extendLines;
+  final bool invertPitch;
 
   const SheetMusicRenderer({
     super.key,
@@ -56,6 +57,7 @@ class SheetMusicRenderer extends StatefulWidget {
     this.showLyrics = true,
     this.showHighlight = true,
     this.extendLines = false,
+    this.invertPitch = false,
   });
 
   @override
@@ -187,6 +189,7 @@ class _SheetMusicRendererState extends State<SheetMusicRenderer> {
                 showLyrics: widget.showLyrics,
                 showHighlight: widget.showHighlight,
                 extendLines: widget.extendLines,
+                invertPitch: widget.invertPitch,
               );
             }),
           ],
@@ -223,6 +226,7 @@ class _SheetMusicRendererState extends State<SheetMusicRenderer> {
                 showLyrics: widget.showLyrics,
                 showHighlight: widget.showHighlight,
                 extendLines: widget.extendLines,
+                invertPitch: widget.invertPitch,
               );
             }),
           ],
@@ -286,6 +290,7 @@ class _StaffRow extends StatelessWidget {
   final bool showHighlight;
 
   final bool extendLines;
+  final bool invertPitch;
 
   const _StaffRow({
     super.key,
@@ -306,6 +311,7 @@ class _StaffRow extends StatelessWidget {
     this.showLyrics = true,
     this.showHighlight = true,
     this.extendLines = false,
+    this.invertPitch = false,
   });
 
   @override
@@ -345,6 +351,7 @@ class _StaffRow extends StatelessWidget {
               showLyrics: effectiveShowLyrics,
               showHighlight: showHighlight,
               extendLines: extendLines,
+              invertPitch: invertPitch,
             ),
           ),
         ),

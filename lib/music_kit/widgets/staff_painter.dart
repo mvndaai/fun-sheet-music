@@ -34,7 +34,49 @@ class StaffRowData {
   });
 }
 
+typedef StaffTextStyleBuilder = TextStyle Function({
+  required double fontSize,
+  required Color color,
+  required FontWeight fontWeight,
+});
+
 class StaffPainter extends CustomPainter {
+  static TextStyle _defaultMusicTextStyle({
+    required double fontSize,
+    required Color color,
+    required FontWeight fontWeight,
+  }) =>
+      GoogleFonts.notoMusic(
+        fontSize: fontSize,
+        color: color,
+        fontWeight: fontWeight,
+      );
+
+  static TextStyle _defaultLabelTextStyle({
+    required double fontSize,
+    required Color color,
+    required FontWeight fontWeight,
+  }) =>
+      GoogleFonts.notoSans(
+        fontSize: fontSize,
+        color: color,
+        fontWeight: fontWeight,
+      );
+
+  /// Default text style builder for musical symbols (e.g. clef).
+  /// Can be overridden in tests to avoid runtime Google Fonts loading.
+  static StaffTextStyleBuilder defaultMusicTextStyle = _defaultMusicTextStyle;
+
+  /// Default text style builder for staff text (e.g. time signature, measure numbers, accidentals, rests).
+  /// Can be overridden in tests to avoid runtime Google Fonts loading.
+  static StaffTextStyleBuilder defaultLabelTextStyle = _defaultLabelTextStyle;
+
+  /// Restores [defaultMusicTextStyle] and [defaultLabelTextStyle] to production defaults.
+  static void resetTextStyles() {
+    defaultMusicTextStyle = _defaultMusicTextStyle;
+    defaultLabelTextStyle = _defaultLabelTextStyle;
+  }
+
   final StaffRowData row;
   final int activeNoteIndex;
   final int? ghostNoteIndex;
@@ -55,6 +97,9 @@ class StaffPainter extends CustomPainter {
   final bool showHighlight;
 
   final bool extendLines;
+  final bool invertPitch;
+  final StaffTextStyleBuilder? musicTextStyle;
+  final StaffTextStyleBuilder? labelTextStyle;
 
   StaffPainter({
     required this.row,
@@ -76,6 +121,9 @@ class StaffPainter extends CustomPainter {
     this.showLyrics = true,
     this.showHighlight = true,
     this.extendLines = false,
+    this.invertPitch = false,
+    this.musicTextStyle,
+    this.labelTextStyle,
   });
 
   @override
@@ -97,7 +145,10 @@ class StaffPainter extends CustomPainter {
       old.currentVerse != currentVerse ||
       old.showLyrics != showLyrics ||
       old.showHighlight != showHighlight ||
-      old.extendLines != extendLines;
+      old.extendLines != extendLines ||
+      old.invertPitch != invertPitch ||
+      old.musicTextStyle != musicTextStyle ||
+      old.labelTextStyle != labelTextStyle;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -249,7 +300,7 @@ class StaffPainter extends CustomPainter {
   }
 
   double _drawClefAndTimeSig(Canvas canvas, Color color) {
-    final g4y = posToY(2);
+    final g4y = posToY(2, invert: invertPitch);
     const clefFontSize = kLS * 3.8;
     _drawMusicSymbol(
       canvas,
@@ -336,7 +387,7 @@ class StaffPainter extends CustomPainter {
         }
       } else {
         final pos = staffPos(note.step, note.octave);
-        final y = posToY(pos);
+        final y = posToY(pos, invert: invertPitch);
         final color = instrument.colorForNote(
           note.step,
           note.alter,
@@ -391,20 +442,22 @@ class StaffPainter extends CustomPainter {
           // 4. Calculate slanted beam Y positions
           final firstNotePos = staffPos(beamNotes.first.step, beamNotes.first.octave);
           final lastNotePos = staffPos(beamNotes.last.step, beamNotes.last.octave);
-          
+          final int pitchDir = invertPitch ? 1 : -1;
+          final bool beamStemTowardNegY = invertPitch ? !beamStemUp : beamStemUp;
+
           double startBeamY, endBeamY;
           final double slant = ((lastNotePos - firstNotePos) * (kLS / 4)).clamp(-kLS, kLS);
 
           if (beamStemUp) {
-            // Beam is ABOVE. Use highest note (maxPos).
-            double refY = posToY(math.max(groupMaxPos, 4)) - kStem;
-            startBeamY = refY + slant / 2;
-            endBeamY = refY - slant / 2;
+            // Beam is toward higher pitch. Use highest note (maxPos).
+            double refY = posToY(math.max(groupMaxPos, 4), invert: invertPitch) + pitchDir * kStem;
+            startBeamY = refY - pitchDir * slant / 2;
+            endBeamY = refY + pitchDir * slant / 2;
           } else {
-            // Beam is BELOW. Use lowest note (minPos).
-            double refY = posToY(math.min(groupMinPos, 4)) + kStem;
-            startBeamY = refY + slant / 2;
-            endBeamY = refY - slant / 2;
+            // Beam is toward lower pitch. Use lowest note (minPos).
+            double refY = posToY(math.min(groupMinPos, 4), invert: invertPitch) - pitchDir * kStem;
+            startBeamY = refY - pitchDir * slant / 2;
+            endBeamY = refY + pitchDir * slant / 2;
           }
 
           // Interpolate current note's beam Y
@@ -496,8 +549,8 @@ class StaffPainter extends CustomPainter {
                   double next2BeamY = startBeamY + (endBeamY - startBeamY) * next2Ratio;
 
                   const double bSpacing = kLS * 0.45;
-                  final double b2Y1 = beamStemUp ? currentNoteBeamY + bSpacing : currentNoteBeamY - bSpacing;
-                  final double b2Y2 = beamStemUp ? next2BeamY + bSpacing : next2BeamY - bSpacing;
+                  final double b2Y1 = beamStemTowardNegY ? currentNoteBeamY + bSpacing : currentNoteBeamY - bSpacing;
+                  final double b2Y2 = beamStemTowardNegY ? next2BeamY + bSpacing : next2BeamY - bSpacing;
                   final double b2EndX = nextBeam2X + (beamStemUp ? kNRx : -kNRx);
 
                   canvas.drawLine(Offset(bStartX, b2Y1), Offset(b2EndX, b2Y2), beamOutlinePaint);
@@ -545,7 +598,7 @@ class StaffPainter extends CustomPainter {
                 noteDuration: nextNote.duration,
                 displayNotes: displayNotes,
               );
-              nextNoteY = posToY(staffPos(nextNote.step, nextNote.octave));
+              nextNoteY = posToY(staffPos(nextNote.step, nextNote.octave), invert: invertPitch);
               foundNext = true;
               break;
             }
@@ -574,7 +627,7 @@ class StaffPainter extends CustomPainter {
                     noteDuration: fn.duration,
                     displayNotes: futureDisplayNotes,
                   );
-                  nextNoteY = posToY(staffPos(fn.step, fn.octave));
+                  nextNoteY = posToY(staffPos(fn.step, fn.octave), invert: invertPitch);
                   foundNext = true;
                   break;
                 }
@@ -588,7 +641,7 @@ class StaffPainter extends CustomPainter {
           // Special case: Tie to ghost note in the editor
           if (!foundNext && ghostNoteIndex != null && ghostNoteIndex! > globalIdx && ghostNote != null && !ghostNote!.isRest) {
             double gX = 0;
-            double gY = posToY(staffPos(ghostNote!.step, ghostNote!.octave));
+            double gY = posToY(staffPos(ghostNote!.step, ghostNote!.octave), invert: invertPitch);
             bool gFound = false;
 
             // Search all measures in this row to find where the ghost note belongs
@@ -637,7 +690,7 @@ class StaffPainter extends CustomPainter {
             }
           }
 
-          final bool goUp = pos >= 5;
+          final bool goUp = invertPitch ? !(pos >= 5) : (pos >= 5);
           if (foundNext) {
             _drawTie(canvas, Offset(noteX, y), Offset(nextNoteX, nextNoteY), color, alpha, goUp: goUp);
           } else {
@@ -665,7 +718,7 @@ class StaffPainter extends CustomPainter {
           }
 
           if (!foundPrev && !row.isFirstRow) {
-            final bool goUp = pos >= 5;
+            final bool goUp = invertPitch ? !(pos >= 5) : (pos >= 5);
             // Coming from previous row, enter from the left margin
             _drawTie(canvas, Offset(-50, y), Offset(noteX, y), color, alpha, isStartPartial: true, goUp: goUp);
           }
@@ -724,7 +777,7 @@ class StaffPainter extends CustomPainter {
     bool drawLabel = true,
   }) {
     final pos = staffPos(note.step, note.octave);
-    final y = posToY(pos);
+    final y = posToY(pos, invert: invertPitch);
     final color = instrument.colorForNote(
       note.step,
       note.alter,
@@ -794,7 +847,7 @@ class StaffPainter extends CustomPainter {
 
     canvas.save();
     canvas.translate(x, y);
-    canvas.rotate(-0.20);
+    canvas.rotate(invertPitch ? 0.20 : -0.20);
     canvas.translate(-x, -y);
 
     if (filled) {
@@ -855,35 +908,27 @@ class StaffPainter extends CustomPainter {
   }) {
     if (type == 'whole' || type == 'breve') return;
     final stemUp = forcedStemUp ?? (pos < 5);
-    
+    final stemTowardNegY = invertPitch ? !stemUp : stemUp;
+
     // Draw outline for the stem
     final pOutline = Paint()
       ..color = clefColor.withValues(alpha: alpha * 0.35)
       ..strokeWidth = 2.4;
-      
+
     final p = Paint()
       ..color = color.withValues(alpha: alpha)
       ..strokeWidth = 1.4;
-    final sy = stemTipY ?? (stemUp ? y - kStem : y + kStem);
+    final sy = stemTipY ?? (stemTowardNegY ? y - kStem : y + kStem);
+    final sx = stemUp ? x + kNRx : x - kNRx;
 
-    if (stemUp) {
-      final sx = x + kNRx;
-      canvas.drawLine(Offset(sx, y), Offset(sx, sy), pOutline);
-      canvas.drawLine(Offset(sx, y), Offset(sx, sy), p);
-      if (type != 'half' && !noFlags) {
-        _drawFlags(canvas, Offset(sx, sy), true, type, alpha, color, clefColor);
-      }
-    } else {
-      final sx = x - kNRx;
-      canvas.drawLine(Offset(sx, y), Offset(sx, sy), pOutline);
-      canvas.drawLine(Offset(sx, y), Offset(sx, sy), p);
-      if (type != 'half' && !noFlags) {
-        _drawFlags(canvas, Offset(sx, sy), false, type, alpha, color, clefColor);
-      }
+    canvas.drawLine(Offset(sx, y), Offset(sx, sy), pOutline);
+    canvas.drawLine(Offset(sx, y), Offset(sx, sy), p);
+    if (type != 'half' && !noFlags) {
+      _drawFlags(canvas, Offset(sx, sy), stemTowardNegY, type, alpha, color, clefColor);
     }
   }
 
-  void _drawFlags(Canvas canvas, Offset tip, bool stemUp, String type, double alpha, Color color, Color clefColor) {
+  void _drawFlags(Canvas canvas, Offset tip, bool stemTowardNegY, String type, double alpha, Color color, Color clefColor) {
     final count = switch (type) {
       'eighth' => 1,
       '16th' => 2,
@@ -905,10 +950,10 @@ class StaffPainter extends CustomPainter {
 
     final path = Path();
     for (int i = 0; i < count; i++) {
-      final shift = stemUp ? i * kLS * 0.75 : -i * kLS * 0.75;
+      final shift = stemTowardNegY ? i * kLS * 0.75 : -i * kLS * 0.75;
       final s = Offset(tip.dx, tip.dy + shift);
-      final cp = Offset(s.dx + kLS * 1.0, s.dy + (stemUp ? kLS * 0.6 : -kLS * 0.6));
-      final e = Offset(s.dx + kLS * 0.55, s.dy + (stemUp ? kLS * 1.5 : -kLS * 1.5));
+      final cp = Offset(s.dx + kLS * 1.0, s.dy + (stemTowardNegY ? kLS * 0.6 : -kLS * 0.6));
+      final e = Offset(s.dx + kLS * 0.55, s.dy + (stemTowardNegY ? kLS * 1.5 : -kLS * 1.5));
       path.moveTo(s.dx, s.dy);
       path.quadraticBezierTo(cp.dx, cp.dy, e.dx, e.dy);
     }
@@ -922,21 +967,22 @@ class StaffPainter extends CustomPainter {
     if (pos < 0) {
       final lowest = pos.isEven ? pos : pos + 1;
       for (int lp = -2; lp >= lowest; lp -= 2) {
-        final ly = posToY(lp);
+        final ly = posToY(lp, invert: invertPitch);
         canvas.drawLine(Offset(x - hw, ly), Offset(x + hw, ly), p);
       }
     }
     if (pos > 8) {
       final highest = pos.isEven ? pos : pos - 1;
       for (int lp = 10; lp <= highest; lp += 2) {
-        final ly = posToY(lp);
+        final ly = posToY(lp, invert: invertPitch);
         canvas.drawLine(Offset(x - hw, ly), Offset(x + hw, ly), p);
       }
     }
   }
 
   void _drawDot(Canvas canvas, double x, double y, double alpha, Color color, Color clefColor) {
-    final center = Offset(x + kNRx + 4, y - kLS * 0.25);
+    final int pitchDir = invertPitch ? 1 : -1;
+    final center = Offset(x + kNRx + 4, y + pitchDir * kLS * 0.25);
     // Draw outline for the dot
     canvas.drawCircle(center, 2.6, Paint()..color = clefColor.withValues(alpha: alpha * 0.3));
     canvas.drawCircle(center, 2.0, Paint()..color = color.withValues(alpha: alpha));
@@ -950,17 +996,17 @@ class StaffPainter extends CustomPainter {
 
     switch (type) {
       case 'breve':
-        final ly = posToY(5) - kLS * 0.5;
+        final ly = posToY(5, invert: invertPitch) - kLS * 0.5;
         canvas.drawRect(Rect.fromLTWH(x - kLS * 0.4, ly, kLS * 0.8, kLS * 1.0), Paint()..color = color);
         if (hasDot) _drawDot(canvas, x + kLS * 0.5, ly + kLS * 0.5, alpha, color, clefColor);
         return;
       case 'whole':
-        final ly = posToY(6);
+        final ly = invertPitch ? posToY(6, invert: true) - kLS * 0.55 : posToY(6);
         canvas.drawRect(Rect.fromLTWH(x - kLS * 0.75, ly, kLS * 1.5, kLS * 0.55), Paint()..color = color);
         if (hasDot) _drawDot(canvas, x + kLS * 0.75, ly + kLS * 0.25, alpha, color, clefColor);
         return;
       case 'half':
-        final ly = posToY(4) - kLS * 0.55;
+        final ly = invertPitch ? posToY(4, invert: true) : posToY(4) - kLS * 0.55;
         canvas.drawRect(Rect.fromLTWH(x - kLS * 0.75, ly, kLS * 1.5, kLS * 0.55), Paint()..color = color);
         if (hasDot) _drawDot(canvas, x + kLS * 0.75, ly + kLS * 0.25, alpha, color, clefColor);
         return;
@@ -976,7 +1022,7 @@ class StaffPainter extends CustomPainter {
       '64th' => '𝅁',
       _ => '𝄽'
     };
-    final y = posToY(5) - kLS * 1.0;
+    final y = posToY(invertPitch ? 3 : 5, invert: invertPitch) - kLS * 1.0;
     _drawText(canvas, sym, Offset(x - kLS * 0.7, y), fontSize: kLS * 2.1, color: color);
 
     if (hasDot) {
@@ -993,8 +1039,10 @@ class StaffPainter extends CustomPainter {
 
     if (labelsBelow) {
       final stemUp = pos < 5;
-      final double effectiveStemTipY = stemTipY ?? (stemUp ? y - kStem : y + kStem);
-      final labelY = stemUp ? y + kLS * 2.5 : effectiveStemTipY + kLS * 1.2;
+      final stemTowardNegY = invertPitch ? !stemUp : stemUp;
+      final int pitchDir = invertPitch ? 1 : -1;
+      final double effectiveStemTipY = stemTipY ?? (stemTowardNegY ? y - kStem : y + kStem);
+      final labelY = stemUp ? y - pitchDir * kLS * 2.5 : effectiveStemTipY - pitchDir * kLS * 1.2;
       
       // Ensure the label color has enough contrast with the background
       final isDarkTheme = Theme.of(context).brightness == Brightness.dark;
@@ -1075,7 +1123,14 @@ class StaffPainter extends CustomPainter {
   }
 
   void _drawMusicSymbol(Canvas canvas, String symbol, Offset topLeft, {double fontSize = 12, Color color = Colors.black, FontWeight fontWeight = FontWeight.normal}) {
-    final tp = TextPainter(text: TextSpan(text: symbol, style: GoogleFonts.notoMusic(fontSize: fontSize, color: color, fontWeight: fontWeight)), textDirection: TextDirection.ltr)..layout();
+    final styleBuilder = musicTextStyle ?? defaultMusicTextStyle;
+    final tp = TextPainter(
+      text: TextSpan(
+        text: symbol,
+        style: styleBuilder(fontSize: fontSize, color: color, fontWeight: fontWeight),
+      ),
+      textDirection: TextDirection.ltr,
+    )..layout();
     if (labelRotation != 0) {
       canvas.save();
       final center = Offset(topLeft.dx + tp.width / 2, topLeft.dy + tp.height / 2);
@@ -1091,15 +1146,16 @@ class StaffPainter extends CustomPainter {
   void _drawText(Canvas canvas, String text, Offset topLeft, {double fontSize = 12, Color color = Colors.black, FontWeight fontWeight = FontWeight.normal}) {
     // Avoid hardcoding 'serif' which can trigger font-not-found warnings.
     // Use Noto Sans to match the rest of the app's theme.
+    final styleBuilder = labelTextStyle ?? defaultLabelTextStyle;
     final tp = TextPainter(
       text: TextSpan(
-        text: text, 
-        style: GoogleFonts.notoSans(
-          fontSize: fontSize, 
-          color: color, 
+        text: text,
+        style: styleBuilder(
+          fontSize: fontSize,
+          color: color,
           fontWeight: fontWeight,
         ),
-      ), 
+      ),
       textDirection: TextDirection.ltr,
     )..layout();
     if (labelRotation != 0) {
